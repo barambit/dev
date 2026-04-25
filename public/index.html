@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VALOCRAFT — Online</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --red:#ff4655;--teal:#00d4aa;--gold:#f0c040;
+  --bg:#0a0a0f;--bg2:#111118;--bg3:#1a1a2e;
+  --text:#ffffff;--muted:#888888;
+}
+body{background:var(--bg);font-family:'Rajdhani',sans-serif;overflow:hidden;user-select:none;color:var(--text);}
+canvas{display:block;}
+#ui{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;}
+
+/* ── SCREENS ── */
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);z-index:100;pointer-events:all;}
+.logo{font-size:72px;font-weight:700;letter-spacing:10px;line-height:1;}
+.logo span{color:var(--red);}
+.tagline{font-size:12px;letter-spacing:6px;color:var(--muted);margin-top:6px;margin-bottom:48px;}
+.card{background:var(--bg2);border:1px solid #ffffff15;padding:32px 40px;width:400px;}
+.card h2{font-size:13px;letter-spacing:4px;color:var(--red);margin-bottom:20px;}
+.field{margin-bottom:16px;}
+.field label{display:block;font-size:11px;letter-spacing:2px;color:var(--muted);margin-bottom:6px;}
+.field input{width:100%;background:#0d0d1a;border:1px solid #ffffff20;color:#fff;padding:10px 14px;font-family:'Share Tech Mono';font-size:14px;outline:none;}
+.field input:focus{border-color:var(--red);}
+.btn{width:100%;padding:13px;background:transparent;border:1px solid var(--red);color:var(--red);font-family:'Rajdhani';font-size:15px;font-weight:600;letter-spacing:3px;cursor:pointer;transition:all .2s;margin-top:8px;}
+.btn:hover{background:var(--red);color:#fff;}
+.btn.sec{border-color:#333;color:var(--muted);}
+.btn.sec:hover{border-color:#888;color:#fff;background:#1a1a1a;}
+.room-list{margin-top:12px;font-size:12px;color:var(--muted);letter-spacing:1px;text-align:center;}
+#status-msg{font-size:12px;color:var(--muted);letter-spacing:2px;margin-top:12px;text-align:center;}
+
+/* ── BUY MENU ── */
+#buy-screen{z-index:90;}
+#buy-screen h2{font-size:13px;letter-spacing:4px;color:var(--red);margin-bottom:6px;}
+#buy-money-disp{font-size:22px;color:var(--gold);font-family:'Share Tech Mono';margin-bottom:20px;}
+.buy-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:660px;margin-bottom:20px;}
+.buy-item{background:#0d0d1a;border:1px solid #ffffff15;padding:14px 16px;cursor:pointer;transition:all .15s;}
+.buy-item:hover:not(.cant-buy){border-color:var(--red);background:#1a0a0d;}
+.buy-item.equipped{border-color:var(--teal);}
+.buy-item.cant-buy{opacity:.35;cursor:not-allowed;}
+.b-name{font-size:15px;font-weight:600;letter-spacing:1px;}
+.b-price{font-size:12px;color:var(--gold);font-family:'Share Tech Mono';margin-top:3px;}
+.b-stat{font-size:11px;color:var(--muted);margin-top:3px;}
+#buy-timer{font-size:13px;color:var(--muted);margin-bottom:16px;letter-spacing:2px;}
+
+/* ── HUD ── */
+#hud{position:absolute;bottom:0;left:0;width:100%;padding:14px 22px;display:flex;align-items:flex-end;justify-content:space-between;}
+.hud-left{}
+#hp-big{font-size:32px;font-weight:700;font-family:'Share Tech Mono';}
+#armor-sm{font-size:14px;color:var(--teal);font-family:'Share Tech Mono';}
+.hud-bars{margin-top:5px;}
+.bar-track{width:180px;height:5px;background:#1a1a2e;border:1px solid #ffffff10;margin-bottom:3px;}
+.bar-fill{height:100%;transition:width .2s;}
+#hp-bar-fill{background:var(--red);}
+#armor-bar-fill{background:var(--teal);}
+
+.hud-right{text-align:right;}
+#weapon-label{font-size:11px;color:var(--red);letter-spacing:3px;font-weight:600;}
+#ammo-big{font-size:44px;font-weight:700;font-family:'Share Tech Mono';line-height:1;}
+#ammo-res{font-size:15px;color:var(--muted);font-family:'Share Tech Mono';}
+
+#money-hud{position:absolute;top:14px;left:22px;}
+#money-label{font-size:10px;color:var(--muted);letter-spacing:2px;}
+#money-big{font-size:22px;color:var(--gold);font-family:'Share Tech Mono';font-weight:700;}
+
+#round-hud{position:absolute;top:14px;left:50%;transform:translateX(-50%);text-align:center;}
+#round-label{font-size:11px;color:var(--muted);letter-spacing:3px;}
+#score-disp{font-size:26px;font-weight:700;font-family:'Share Tech Mono';}
+#timer-disp{font-size:34px;font-weight:700;font-family:'Share Tech Mono';color:var(--red);}
+#phase-disp{font-size:11px;letter-spacing:2px;color:var(--muted);}
+
+#kd-hud{position:absolute;top:14px;right:22px;text-align:right;}
+#kd-label{font-size:10px;color:var(--muted);letter-spacing:2px;}
+#kd-disp{font-size:18px;font-family:'Share Tech Mono';}
+
+/* ── CROSSHAIR ── */
+#xhair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;}
+.xl{position:absolute;background:#00ff87;}
+#xl-t{width:2px;height:10px;top:-16px;left:-1px;}
+#xl-b{width:2px;height:10px;top:6px;left:-1px;}
+#xl-l{height:2px;width:10px;left:-16px;top:-1px;}
+#xl-r{height:2px;width:10px;left:6px;top:-1px;}
+#hit-mark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:var(--red);font-size:28px;opacity:0;pointer-events:none;font-weight:700;transition:opacity .1s;}
+
+/* ── KILL FEED ── */
+#killfeed{position:absolute;top:80px;right:22px;display:flex;flex-direction:column;gap:4px;max-width:280px;}
+.kf{background:rgba(0,0,0,.75);border-left:2px solid var(--red);padding:4px 10px;font-size:12px;font-family:'Share Tech Mono';animation:kfFade 3s forwards;}
+@keyframes kfFade{0%{opacity:1;}70%{opacity:1;}100%{opacity:0;}}
+
+/* ── MINIMAP ── */
+#minimap{position:absolute;bottom:80px;right:22px;width:130px;height:130px;border:1px solid #ffffff15;background:rgba(0,0,0,.7);}
+
+/* ── SKILLS ── */
+#skills{position:absolute;bottom:68px;left:50%;transform:translateX(-50%);display:flex;gap:10px;}
+.sk{width:46px;height:46px;border:1px solid #333;background:#0d0d1a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--muted);position:relative;font-weight:600;}
+.sk.ready{border-color:var(--teal);color:var(--teal);}
+.sk-key{position:absolute;top:2px;left:3px;font-size:9px;color:#444;}
+
+/* ── SPIKE HUD ── */
+#spike-hud{position:absolute;bottom:115px;left:50%;transform:translateX(-50%);text-align:center;display:none;}
+#spike-label{font-size:11px;letter-spacing:2px;color:var(--gold);font-weight:600;margin-bottom:4px;}
+#spike-track{width:240px;height:7px;background:#1a1a2e;border:1px solid #f0c04040;margin:0 auto;}
+#spike-fill{height:100%;background:var(--gold);width:0%;transition:width .1s;}
+
+/* ── ALERT ── */
+#alert{position:absolute;top:38%;left:50%;transform:translateX(-50%);text-align:center;display:none;}
+#alert-text{font-size:30px;font-weight:700;letter-spacing:4px;}
+
+/* ── ROUND END OVERLAY ── */
+#round-end-overlay{position:absolute;inset:0;background:rgba(0,0,0,.85);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:80;}
+#re-title{font-size:52px;font-weight:700;letter-spacing:6px;}
+#re-sub{font-size:13px;letter-spacing:3px;color:var(--muted);margin-top:6px;}
+#re-timer{font-size:13px;color:var(--muted);margin-top:24px;letter-spacing:2px;}
+
+/* ── FLASH ── */
+#flash-overlay{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .05s;}
+#hit-overlay{position:absolute;inset:0;background:var(--red);opacity:0;pointer-events:none;}
+
+/* ── ROLE BADGE ── */
+#role-badge{position:absolute;top:60px;left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:3px;padding:3px 14px;}
+#role-badge.atk{background:#ff465515;color:var(--red);border:1px solid var(--red)40;}
+#role-badge.def{background:#00d4aa15;color:var(--teal);border:1px solid var(--teal)40;}
+
+#lock-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:var(--muted);pointer-events:none;}
+#lock-hint p{font-size:14px;letter-spacing:2px;margin-top:6px;}
+
+#players-hud{position:absolute;top:80px;left:22px;display:flex;flex-direction:column;gap:4px;}
+.p-entry{font-size:11px;font-family:'Share Tech Mono';display:flex;align-items:center;gap:6px;}
+.p-hp-bar{width:60px;height:4px;background:#333;}
+.p-hp-fill{height:100%;background:var(--teal);}
+.p-name{font-size:11px;color:var(--muted);}
+.p-entry.dead .p-name{color:#444;text-decoration:line-through;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+
+<!-- LOBBY SCREEN -->
+<div class="screen" id="lobby-screen">
+  <div class="logo">VALO<span>CRAFT</span></div>
+  <div class="tagline">TACTICAL FPS · ONLINE MULTIPLAYER</div>
+  <div class="card">
+    <h2>게임 참가</h2>
+    <div class="field"><label>닉네임</label><input id="inp-name" maxlength="16" placeholder="닉네임 입력" value="Player"/></div>
+    <div class="field"><label>방 코드</label><input id="inp-room" maxlength="12" placeholder="예: room01" value="room01"/></div>
+    <button class="btn" onclick="joinGame()">입장 →</button>
+    <div id="status-msg"></div>
+  </div>
+  <div class="room-list">같은 방 코드를 입력하면 같은 방에 입장됩니다</div>
+</div>
+
+<!-- BUY SCREEN -->
+<div class="screen" id="buy-screen" style="display:none;">
+  <h2>무기 구매</h2>
+  <div id="buy-money-disp">$0</div>
+  <div id="buy-timer">구매 시간: 15초</div>
+  <div class="buy-grid" id="buy-grid"></div>
+  <button class="btn" style="width:200px;pointer-events:all;" onclick="closeBuy()">준비 완료 →</button>
+</div>
+
+<!-- ROUND END -->
+<div id="round-end-overlay">
+  <div id="re-title"></div>
+  <div id="re-sub"></div>
+  <div id="re-timer">다음 라운드까지 5초...</div>
+</div>
+
+<!-- GAME HUD (hidden until playing) -->
+<div id="game-ui" style="display:none;">
+  <div id="money-hud"><div id="money-label">CREDS</div><div id="money-big">$800</div></div>
+  <div id="round-hud">
+    <div id="round-label">ROUND 1</div>
+    <div id="score-disp">0 : 0</div>
+    <div id="timer-disp">1:40</div>
+    <div id="phase-disp">LIVE</div>
+  </div>
+  <div id="kd-hud"><div id="kd-label">K / D</div><div id="kd-disp">0 / 0</div></div>
+  <div id="role-badge" class="atk">ATTACK</div>
+  <div id="players-hud"></div>
+
+  <div id="hud">
+    <div class="hud-left">
+      <div id="hp-big">100</div>
+      <div id="armor-sm">50 ▲</div>
+      <div class="hud-bars">
+        <div class="bar-track"><div class="bar-fill" id="hp-bar-fill" style="width:100%"></div></div>
+        <div class="bar-track"><div class="bar-fill" id="armor-bar-fill" style="width:100%"></div></div>
+      </div>
+    </div>
+    <div id="skills">
+      <div class="sk ready" id="sk-q"><span class="sk-key">Q</span>플래시</div>
+      <div class="sk ready" id="sk-e"><span class="sk-key">E</span>스모크</div>
+      <div class="sk" id="sk-x"><span class="sk-key">X</span>울트</div>
+    </div>
+    <div class="hud-right">
+      <div id="weapon-label">CLASSIC</div>
+      <div id="ammo-big">12</div>
+      <div id="ammo-res">/ 36</div>
+    </div>
+  </div>
+
+  <div id="spike-hud">
+    <div id="spike-label">SPIKE 설치중...</div>
+    <div id="spike-track"><div id="spike-fill"></div></div>
+  </div>
+
+  <div id="xhair">
+    <div class="xl" id="xl-t"></div><div class="xl" id="xl-b"></div>
+    <div class="xl" id="xl-l"></div><div class="xl" id="xl-r"></div>
+  </div>
+  <div id="hit-mark">✕</div>
+  <div id="killfeed"></div>
+  <canvas id="minimap" width="130" height="130"></canvas>
+  <div id="alert"><div id="alert-text"></div></div>
+  <div id="lock-hint"><p>클릭하여 마우스 잠금</p></div>
+</div>
+
+<div id="flash-overlay"></div>
+<div id="hit-overlay"></div>
+</div>
+
+<script>
+// ─── SETUP ───────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+const W = canvas.width, H = canvas.height;
+
+const socket = io();
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let myId = null, myRole = null;
+let gameMap = null, weapons = null;
+let gameState = 'lobby'; // lobby | buy | playing | roundEnd
+let serverState = null;
+let mouseLocked = false;
+let keys = {};
+let lastTime = 0;
+let smokes = [];
+let alertTimeout = null;
+let defusing = false, defuseProgress = 0;
+let plantingLocal = false, plantProgressLocal = 0;
+let reloading = false, reloadEnd = 0;
+let weaponBob = 0, weaponBobDir = 1;
+let hitFlash = 0;
+let buyTimerDisplay = 15;
+
+// Local movement prediction
+let localX = 2, localY = 8, localAngle = 0;
+let localWeapon = 'classic';
+let localLastFire = 0;
+let localAmmo = {};
+let localReserve = {};
+
+// ─── SOCKET EVENTS ────────────────────────────────────────────────────────────
+socket.on('joined', data => {
+  myId = data.id;
+  myRole = data.role;
+  gameMap = data.map;
+  weapons = data.weapons;
+  // Init local ammo
+  for (const k in weapons) {
+    localAmmo[k] = weapons[k].ammo === Infinity ? 999 : weapons[k].ammo;
+    localReserve[k] = weapons[k].reserve === Infinity ? 999 : weapons[k].reserve;
+  }
+  setStatus('방 입장 성공! 상대방을 기다리는 중...');
+});
+
+socket.on('phase', ({ phase, timer }) => {
+  if (phase === 'buy') {
+    gameState = 'buy';
+    buyTimerDisplay = timer;
+    document.getElementById('lobby-screen').style.display = 'none';
+    document.getElementById('buy-screen').style.display = 'flex';
+    document.getElementById('game-ui').style.display = 'block';
+    document.getElementById('round-end-overlay').style.display = 'none';
+    showBuyMenu();
+  } else if (phase === 'live') {
+    gameState = 'playing';
+    document.getElementById('buy-screen').style.display = 'none';
+    document.getElementById('round-end-overlay').style.display = 'none';
+    canvas.requestPointerLock?.();
+  }
+});
+
+socket.on('timerTick', ({ phase, timer }) => {
+  if (phase === 'buy') {
+    buyTimerDisplay = timer;
+    document.getElementById('buy-timer').textContent = '구매 시간: ' + timer + '초';
+    if (timer <= 0 && gameState === 'buy') closeBuy();
+  } else {
+    const m = Math.floor(timer / 60), s = timer % 60;
+    document.getElementById('timer-disp').textContent = m + ':' + (s < 10 ? '0' : '') + s;
+  }
+});
+
+socket.on('state', state => {
+  serverState = state;
+  smokes = state.smokes || [];
+  if (!myId) return;
+  const me = state.players[myId];
+  if (me) {
+    localX = me.x; localY = me.y; localAngle = me.angle;
+    myRole = me.role;
+    updateHUD(state, me);
+    updateSkills(me);
+    updatePlayersHUD(state);
+  }
+  updateRoundHUD(state);
+});
+
+socket.on('roundEnd', ({ winner, scoreAtk, scoreDef, roundNum }) => {
+  gameState = 'roundEnd';
+  document.getElementById('round-end-overlay').style.display = 'flex';
+  const isWin = (winner === 'attack' && myRole === 'attack') || (winner === 'defense' && myRole === 'defense');
+  document.getElementById('re-title').textContent = winner === 'attack' ? '공격팀 승리' : '수비팀 승리';
+  document.getElementById('re-title').style.color = winner === 'attack' ? '#ff4655' : '#00d4aa';
+  document.getElementById('re-sub').textContent = isWin ? '✓ 승리' : '✕ 패배';
+  let cnt = 5;
+  const iv = setInterval(() => {
+    cnt--;
+    document.getElementById('re-timer').textContent = '다음 라운드까지 ' + cnt + '초...';
+    if (cnt <= 0) clearInterval(iv);
+  }, 1000);
+});
+
+socket.on('hitConfirm', ({ damage }) => {
+  showHitMark();
+});
+socket.on('damaged', ({ damage }) => {
+  hitFlash = 1;
+  document.getElementById('hit-overlay').style.opacity = '0.35';
+  setTimeout(() => document.getElementById('hit-overlay').style.opacity = '0', 300);
+});
+socket.on('playerKilled', ({ killerName, targetName, weapon }) => {
+  addKillfeed(killerName, targetName, weapon);
+  if (targetName === getMyName()) showAlert('사망!', '#ff4655');
+});
+socket.on('spikePlanted', ({ planter, site }) => {
+  showAlert('SPIKE PLANTED — SITE ' + site, '#f0c040');
+  document.getElementById('spike-hud').style.display = 'block';
+  document.getElementById('spike-label').textContent = 'SPIKE 설치됨! 해제하세요!';
+  document.getElementById('spike-fill').style.width = '100%';
+});
+socket.on('spikeDefused', ({ defuserName }) => {
+  showAlert('SPIKE DEFUSED', '#00d4aa');
+  document.getElementById('spike-hud').style.display = 'none';
+  defusing = false; defuseProgress = 0;
+});
+socket.on('spikeExplode', () => {
+  document.getElementById('flash-overlay').style.opacity = '0.9';
+  setTimeout(() => document.getElementById('flash-overlay').style.opacity = '0', 1000);
+  showAlert('SPIKE DETONATED', '#ff4655');
+});
+socket.on('flashBang', ({ sourceId }) => {
+  if (sourceId === myId) return;
+  document.getElementById('flash-overlay').style.opacity = '0.95';
+  setTimeout(() => document.getElementById('flash-overlay').style.opacity = '0', 2000);
+});
+socket.on('smokeSpawned', smoke => smokes.push(smoke));
+socket.on('smokeRemoved', ({ id }) => smokes = smokes.filter(s => s.id !== id));
+socket.on('playerPlanting', ({ name, site }) => {
+  if (myRole === 'defense') showAlert(name + ' PLANTING SITE ' + site, '#f0c040');
+});
+socket.on('playerJoined', ({ name, role }) => showAlert(name + ' 입장 (' + (role === 'attack' ? '공격' : '수비') + ')', '#00d4aa'));
+socket.on('playerLeft', ({ name }) => showAlert(name + ' 퇴장', '#888'));
+socket.on('reloading', ({ duration }) => {
+  reloading = true;
+  reloadEnd = Date.now() + duration;
+  setTimeout(() => { reloading = false; }, duration);
+});
+socket.on('plantFail', msg => showAlert(msg, '#ff4655'));
+socket.on('defuseFail', msg => showAlert(msg, '#ff4655'));
+socket.on('ultActivated', ({ sourceName }) => showAlert(sourceName + ' ULTIMATE!', '#f0c040'));
+socket.on('buySuccess', ({ weapon, money }) => {
+  localWeapon = weapon;
+  document.getElementById('buy-money-disp').textContent = '$' + money;
+  document.querySelectorAll('.buy-item').forEach(el => el.classList.remove('equipped'));
+  document.getElementById('bi-' + weapon)?.classList.add('equipped');
+});
+
+// ─── JOIN ─────────────────────────────────────────────────────────────────────
+function joinGame() {
+  const name = document.getElementById('inp-name').value.trim() || 'Player';
+  const room = document.getElementById('inp-room').value.trim() || 'room01';
+  setStatus('연결 중...');
+  socket.emit('joinRoom', { roomId: room, playerName: name });
+}
+function setStatus(msg) { document.getElementById('status-msg').textContent = msg; }
+function getMyName() {
+  if (!serverState || !myId) return '';
+  return serverState.players[myId]?.name || '';
+}
+
+// ─── BUY MENU ─────────────────────────────────────────────────────────────────
+function showBuyMenu() {
+  const me = serverState?.players[myId];
+  const money = me?.money ?? 800;
+  document.getElementById('buy-money-disp').textContent = '$' + money;
+  const grid = document.getElementById('buy-grid');
+  grid.innerHTML = '';
+  const shopList = ['ghost','sheriff','spectre','bulldog','phantom','vandal','operator','odin'];
+  shopList.forEach(k => {
+    const w = weapons[k];
+    const canBuy = money >= w.price;
+    const div = document.createElement('div');
+    div.id = 'bi-' + k;
+    div.className = 'buy-item' + (localWeapon === k ? ' equipped' : '') + (!canBuy ? ' cant-buy' : '');
+    div.innerHTML = `<div class="b-name">${w.name}</div><div class="b-price">$${w.price}</div><div class="b-stat">DMG ${w.damage} · RPM ${Math.round(60000/w.fireRate)}</div>`;
+    if (canBuy) div.onclick = () => socket.emit('buyWeapon', { weapon: k });
+    grid.appendChild(div);
+  });
+}
+function closeBuy() {
+  document.getElementById('buy-screen').style.display = 'none';
+  if (gameState === 'buy') gameState = 'waiting';
+}
+
+// ─── INPUT ────────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === ' ') e.preventDefault();
+  if (gameState !== 'playing') return;
+  if (e.key === 'r' || e.key === 'R') { socket.emit('reload'); reloading = true; }
+  if (e.key === 'e' || e.key === 'E') {
+    if (serverState?.spike && myRole === 'defense') startDefuse();
+    else if (myRole === 'attack') { socket.emit('startPlant'); plantingLocal = true; }
+  }
+  if (e.key === 'q' || e.key === 'Q') { socket.emit('useSkillQ'); }
+  if (e.key === 'f' || e.key === 'F') { socket.emit('useSkillE'); }
+  if (e.key === 'x' || e.key === 'X') { socket.emit('useSkillX'); }
+  if (e.key === 'g' || e.key === 'G') {
+    localWeapon = localWeapon === 'knife' ? 'classic' : 'knife';
+    socket.emit('switchWeapon', { weapon: localWeapon });
+  }
+  if (e.key === 'b' || e.key === 'B') showBuyMenu();
+});
+document.addEventListener('keyup', e => {
+  keys[e.key] = false;
+  if (e.key === 'e' || e.key === 'E') {
+    socket.emit('stopPlant'); plantingLocal = false; plantProgressLocal = 0;
+    document.getElementById('spike-hud').style.display = 'none';
+    stopDefuse();
+  }
+});
+
+canvas.addEventListener('click', () => {
+  if (gameState === 'playing') canvas.requestPointerLock?.();
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0 && mouseLocked && gameState === 'playing') doShoot();
+});
+let autoFire = null;
+canvas.addEventListener('mousedown', e => {
+  if (e.button !== 0 || !mouseLocked || gameState !== 'playing') return;
+  const w = weapons?.[localWeapon];
+  if (w?.auto) autoFire = setInterval(doShoot, w.fireRate);
+});
+canvas.addEventListener('mouseup', e => { if (e.button === 0) clearInterval(autoFire); });
+document.addEventListener('mousemove', e => {
+  if (mouseLocked && gameState === 'playing') localAngle += e.movementX * 0.003;
+});
+document.addEventListener('pointerlockchange', () => {
+  mouseLocked = !!document.pointerLockElement;
+  document.getElementById('lock-hint').style.display = mouseLocked ? 'none' : 'block';
+});
+
+function doShoot() {
+  if (!weapons) return;
+  const w = weapons[localWeapon];
+  const now = Date.now();
+  if (now - localLastFire < w.fireRate) return;
+  if (reloading) return;
+  localLastFire = now;
+  socket.emit('shoot', { angle: localAngle });
+}
+
+function startDefuse() {
+  defusing = true; defuseProgress = 0;
+  socket.emit('startDefuse');
+  document.getElementById('spike-hud').style.display = 'block';
+  document.getElementById('spike-label').textContent = 'SPIKE 해제중...';
+}
+function stopDefuse() {
+  defusing = false; defuseProgress = 0;
+}
+
+// ─── MOVEMENT TICK ────────────────────────────────────────────────────────────
+let moveTick = setInterval(() => {
+  if (gameState !== 'playing' || !gameMap) return;
+  const w = weapons?.[localWeapon];
+  const spd = 3.5 * (w?.speed ?? 0.88) * 0.05;
+  let nx = localX, ny = localY;
+  if (keys['w']||keys['ArrowUp']){nx+=Math.cos(localAngle)*spd;ny+=Math.sin(localAngle)*spd;}
+  if (keys['s']||keys['ArrowDown']){nx-=Math.cos(localAngle)*spd;ny-=Math.sin(localAngle)*spd;}
+  if (keys['a']||keys['ArrowLeft']){nx+=Math.cos(localAngle-Math.PI/2)*spd;ny+=Math.sin(localAngle-Math.PI/2)*spd;}
+  if (keys['d']||keys['ArrowRight']){nx+=Math.cos(localAngle+Math.PI/2)*spd;ny+=Math.sin(localAngle+Math.PI/2)*spd;}
+  if (!isWall(nx, localY)) localX = nx;
+  if (!isWall(localX, ny)) localY = ny;
+
+  // Planting progress
+  if (plantingLocal && !serverState?.spike) {
+    plantProgressLocal = Math.min(1, plantProgressLocal + 0.05 / 4);
+    document.getElementById('spike-hud').style.display = 'block';
+    document.getElementById('spike-label').textContent = 'SPIKE 설치중...';
+    document.getElementById('spike-fill').style.width = (plantProgressLocal * 100) + '%';
+  }
+  // Defuse progress
+  if (defusing) {
+    defuseProgress = Math.min(1, defuseProgress + 0.05 / 7);
+    document.getElementById('spike-fill').style.width = (defuseProgress * 100) + '%';
+    socket.emit('defuseTick', { progress: defuseProgress });
+    if (defuseProgress >= 1) stopDefuse();
+  }
+
+  socket.emit('move', { x: localX, y: localY, angle: localAngle });
+}, 50);
+
+function isWall(x, y) {
+  if (!gameMap) return false;
+  const mx = Math.floor(x), my = Math.floor(y);
+  if (mx < 0 || my < 0 || mx >= gameMap[0].length || my >= gameMap.length) return true;
+  return gameMap[my][mx] === 1;
+}
+
+// ─── RAYCASTER ────────────────────────────────────────────────────────────────
+function castRay(ox, oy, angle) {
+  if (!gameMap) return { dist: 80, hit: false };
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  let dist = 0;
+  for (let i = 0; i < 80; i++) {
+    dist += 0.05;
+    const x = ox + cos * dist, y = oy + sin * dist;
+    if (isWall(x, y)) return { dist, hit: true, wx: x, wy: y };
+  }
+  return { dist: 80, hit: false };
+}
+
+function inSmoke(x, y) {
+  return smokes.some(s => {
+    const dx = s.x - x, dy = s.y - y;
+    return dx * dx + dy * dy < 2.25;
+  });
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+function render() {
+  if (gameState !== 'playing' || !gameMap) { ctx.fillStyle = '#0a0a0f'; ctx.fillRect(0,0,W,H); return; }
+
+  const fov = Math.PI / 2.5;
+
+  // Sky + floor
+  ctx.fillStyle = '#12121f'; ctx.fillRect(0, 0, W, H / 2);
+  ctx.fillStyle = '#0d0d16'; ctx.fillRect(0, H / 2, W, H / 2);
+
+  // Walls
+  for (let col = 0; col < W; col++) {
+    const rayAngle = localAngle - fov / 2 + (col / W) * fov;
+    const ray = castRay(localX, localY, rayAngle);
+    if (!ray.hit) continue;
+    const corr = ray.dist * Math.cos(rayAngle - localAngle);
+    const wallH = Math.min(H, H / corr * 0.9);
+    const top = (H - wallH) / 2;
+    const bright = Math.max(0, 1 - ray.dist / 14);
+    if (inSmoke(ray.wx, ray.wy)) {
+      ctx.fillStyle = `rgba(150,200,150,${bright * 0.5})`;
+    } else {
+      const r = Math.floor(55 * bright + 15);
+      const g = Math.floor(45 * bright + 12);
+      const b = Math.floor(75 * bright + 18);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+    }
+    ctx.fillRect(col, top, 1, wallH);
+  }
+
+  // Other players as sprites
+  if (serverState) {
+    Object.entries(serverState.players).forEach(([id, p]) => {
+      if (id === myId || !p.alive) return;
+      if (inSmoke(p.x, p.y) || inSmoke(localX, localY)) return;
+      const dx = p.x - localX, dy = p.y - localY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 0.4 || dist > 20) return;
+      const pAngle = Math.atan2(dy, dx);
+      let rel = pAngle - localAngle;
+      while (rel > Math.PI) rel -= Math.PI * 2;
+      while (rel < -Math.PI) rel += Math.PI * 2;
+      if (Math.abs(rel) > fov / 2 + 0.3) return;
+      const ray = castRay(localX, localY, pAngle);
+      if (ray.hit && ray.dist < dist - 0.5) return;
+      const sx = (rel / (fov / 2) + 1) / 2 * W;
+      const sh = Math.min(H, H / dist * 0.85);
+      const sw = sh * 0.45;
+      const top2 = (H - sh) / 2;
+      const bright2 = Math.max(0, 1 - dist / 14);
+      const isEnemy = p.role !== myRole;
+      ctx.fillStyle = isEnemy ? `rgba(220,60,60,${bright2})` : `rgba(60,180,220,${bright2})`;
+      ctx.fillRect(sx - sw / 2, top2, sw, sh * 0.68);
+      ctx.fillStyle = `rgba(210,170,110,${bright2})`;
+      ctx.fillRect(sx - sw / 4, top2 - sh * 0.14, sw / 2, sh * 0.16);
+      // HP bar
+      ctx.fillStyle = '#600'; ctx.fillRect(sx - 20, top2 - sh * 0.2, 40, 3);
+      ctx.fillStyle = '#0f0'; ctx.fillRect(sx - 20, top2 - sh * 0.2, 40 * (p.hp / 100), 3);
+      // Name
+      ctx.fillStyle = isEnemy ? '#ff8888' : '#88ddff';
+      ctx.font = '11px Rajdhani';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.name, sx, top2 - sh * 0.24);
+    });
+
+    // Spike sprite
+    const spike = serverState.spike;
+    if (spike && !serverState.spikeExploding) {
+      const dx = spike.x - localX, dy = spike.y - localY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 14 && dist > 0.3) {
+        const sa = Math.atan2(dy, dx);
+        let rel = sa - localAngle;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        if (Math.abs(rel) < fov / 2 + 0.2) {
+          const sx = (rel / (fov / 2) + 1) / 2 * W;
+          const sh2 = Math.min(80, H / dist * 0.28);
+          const sy2 = H / 2 + H / dist * 0.13;
+          ctx.fillStyle = Date.now() % 500 < 250 ? '#f0c040' : '#ff6000';
+          ctx.fillRect(sx - sh2 / 4, sy2 - sh2 / 2, sh2 / 2, sh2 / 2);
+          ctx.fillStyle = '#fff';
+          ctx.font = '10px Rajdhani';
+          ctx.textAlign = 'center';
+          ctx.fillText('SPIKE', sx, sy2 - sh2 / 2 - 4);
+        }
+      }
+    }
+  }
+
+  // Smokes
+  smokes.forEach(s => {
+    const dx = s.x - localX, dy = s.y - localY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 0.4 || dist > 10) return;
+    const sa = Math.atan2(dy, dx);
+    let rel = sa - localAngle;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    if (Math.abs(rel) < fov / 2 + 0.5) {
+      const sx = (rel / (fov / 2) + 1) / 2 * W;
+      const sh = Math.min(H, H / dist * 1.1);
+      ctx.fillStyle = 'rgba(140,190,140,0.42)';
+      ctx.beginPath(); ctx.arc(sx, H / 2, sh / 2, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+
+  // Weapon
+  drawWeapon();
+
+  // Explosion flash
+  if (serverState?.spikeExploding) {
+    ctx.fillStyle = 'rgba(255,120,0,0.7)';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Minimap
+  renderMinimap();
+}
+
+function drawWeapon() {
+  const isMoving = keys['w']||keys['s']||keys['a']||keys['d']||keys['ArrowUp']||keys['ArrowDown']||keys['ArrowLeft']||keys['ArrowRight'];
+  if (isMoving) { weaponBob += 0.12 * weaponBobDir; }
+  else weaponBob *= 0.85;
+  if (weaponBob > 8 || weaponBob < -8) weaponBobDir *= -1;
+  const bx = W - 210, by = H - 160 + weaponBob;
+  ctx.save(); ctx.globalAlpha = 0.92;
+  if (localWeapon === 'knife') {
+    ctx.fillStyle = '#bbb';
+    ctx.save(); ctx.translate(bx + 40, by + 20); ctx.rotate(-0.5);
+    ctx.fillRect(-4, -40, 8, 60);
+    ctx.fillStyle = '#888'; ctx.fillRect(-6, 20, 12, 15);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#1e1e1e'; ctx.fillRect(bx, by + 28, 165, 22);
+    ctx.fillRect(bx + 122, by + 18, 32, 40);
+    ctx.fillStyle = '#161616'; ctx.fillRect(bx + 8, by + 8, 105, 26);
+    ctx.fillStyle = '#2a2a2a'; ctx.fillRect(bx + 110, by + 16, 65, 10);
+    ctx.fillStyle = '#111'; ctx.fillRect(bx + 78, by + 50, 22, 28);
+    ctx.fillStyle = '#ff4655'; ctx.fillRect(bx + 48, by + 6, 5, 5);
+    if (reloading) {
+      ctx.fillStyle = 'rgba(255,200,0,0.3)';
+      ctx.fillRect(bx, by + 8, 170, 60);
+    }
+  }
+  ctx.restore();
+}
+
+function renderMinimap() {
+  if (!gameMap || !serverState) return;
+  const mc = document.getElementById('minimap');
+  const mctx = mc.getContext('2d');
+  const scale = 130 / Math.max(gameMap[0].length, gameMap.length);
+  mctx.fillStyle = '#08080f'; mctx.fillRect(0, 0, 130, 130);
+  for (let y = 0; y < gameMap.length; y++) {
+    for (let x = 0; x < gameMap[0].length; x++) {
+      const cell = gameMap[y][x];
+      if (cell === 1) { mctx.fillStyle = '#3a3a4a'; mctx.fillRect(x * scale, y * scale, scale, scale); }
+      else if (cell === 2) { mctx.fillStyle = '#ff465518'; mctx.fillRect(x * scale, y * scale, scale, scale); }
+      else if (cell === 3) { mctx.fillStyle = '#00d4aa18'; mctx.fillRect(x * scale, y * scale, scale, scale); }
+    }
+  }
+  mctx.font = '7px Rajdhani'; mctx.fillStyle = '#ff4655'; mctx.fillText('A', 9 * scale, 4 * scale);
+  mctx.fillStyle = '#00d4aa'; mctx.fillText('B', 9 * scale, 12 * scale);
+  // Smokes
+  smokes.forEach(s => {
+    mctx.fillStyle = 'rgba(140,200,140,0.25)';
+    mctx.beginPath(); mctx.arc(s.x * scale, s.y * scale, 7, 0, Math.PI * 2); mctx.fill();
+  });
+  // Spike
+  if (serverState.spike) {
+    mctx.fillStyle = Date.now() % 400 < 200 ? '#f0c040' : '#ff6000';
+    mctx.beginPath(); mctx.arc(serverState.spike.x * scale, serverState.spike.y * scale, 4, 0, Math.PI * 2); mctx.fill();
+  }
+  // Other players
+  Object.entries(serverState.players).forEach(([id, p]) => {
+    if (!p.alive) return;
+    mctx.fillStyle = id === myId ? '#00ff87' : (p.role === myRole ? '#88ddff' : '#ff4655');
+    mctx.beginPath(); mctx.arc(p.x * scale, p.y * scale, id === myId ? 4 : 3, 0, Math.PI * 2); mctx.fill();
+  });
+  // Player direction
+  mctx.strokeStyle = '#00ff87'; mctx.lineWidth = 1;
+  mctx.beginPath();
+  mctx.moveTo(localX * scale, localY * scale);
+  mctx.lineTo((localX + Math.cos(localAngle) * 1.5) * scale, (localY + Math.sin(localAngle) * 1.5) * scale);
+  mctx.stroke();
+}
+
+// ─── HUD UPDATES ──────────────────────────────────────────────────────────────
+function updateHUD(state, me) {
+  document.getElementById('hp-big').textContent = Math.max(0, Math.round(me.hp));
+  document.getElementById('armor-sm').textContent = Math.round(me.armor) + ' ▲';
+  document.getElementById('hp-bar-fill').style.width = Math.max(0, me.hp) + '%';
+  document.getElementById('armor-bar-fill').style.width = me.armor + '%';
+  document.getElementById('weapon-label').textContent = weapons?.[me.weapon]?.name || me.weapon.toUpperCase();
+  document.getElementById('ammo-big').textContent = me.ammo === 999 ? '∞' : me.ammo;
+  document.getElementById('ammo-res').textContent = '/ ' + (me.reserve === 999 ? '∞' : me.reserve);
+  document.getElementById('money-big').textContent = '$' + me.money;
+  document.getElementById('kd-disp').textContent = me.kills + ' / ' + me.deaths;
+  const badge = document.getElementById('role-badge');
+  badge.textContent = me.role === 'attack' ? '⚔ ATTACK' : '🛡 DEFENSE';
+  badge.className = 'role-badge ' + (me.role === 'attack' ? 'atk' : 'def');
+}
+function updateSkills(me) {
+  document.getElementById('sk-q').className = 'sk' + (me.skillQ ? ' ready' : '');
+  document.getElementById('sk-e').className = 'sk' + (me.skillE ? ' ready' : '');
+  const xReady = me.skillXCharge >= 7;
+  document.getElementById('sk-x').className = 'sk' + (xReady ? ' ready' : '');
+  document.getElementById('sk-x').textContent = xReady ? '울트' : (me.skillXCharge + '/7');
+}
+function updateRoundHUD(state) {
+  document.getElementById('round-label').textContent = 'ROUND ' + state.roundNum;
+  document.getElementById('score-disp').textContent = state.scoreAtk + ' : ' + state.scoreDef;
+}
+function updatePlayersHUD(state) {
+  const el = document.getElementById('players-hud');
+  el.innerHTML = '';
+  Object.values(state.players).forEach(p => {
+    const div = document.createElement('div');
+    div.className = 'p-entry' + (p.alive ? '' : ' dead');
+    div.innerHTML = `<div class="p-name" style="color:${p.role===myRole?'#88ddff':'#ff8888'}">${p.name}</div><div class="p-hp-bar"><div class="p-hp-fill" style="width:${p.hp}%"></div></div><span style="font-size:10px;color:#555">${p.kills}K</span>`;
+    el.appendChild(div);
+  });
+}
+
+// ─── UI HELPERS ───────────────────────────────────────────────────────────────
+function showAlert(msg, color) {
+  const el = document.getElementById('alert');
+  document.getElementById('alert-text').textContent = msg;
+  document.getElementById('alert-text').style.color = color;
+  el.style.display = 'block';
+  clearTimeout(alertTimeout);
+  alertTimeout = setTimeout(() => el.style.display = 'none', 2500);
+}
+function showHitMark() {
+  const el = document.getElementById('hit-mark');
+  el.style.opacity = '1';
+  setTimeout(() => el.style.opacity = '0', 150);
+}
+function addKillfeed(killer, victim, weapon) {
+  const kf = document.getElementById('killfeed');
+  const div = document.createElement('div');
+  div.className = 'kf';
+  div.textContent = killer + ' ✕ ' + victim + ' [' + weapon + ']';
+  kf.appendChild(div);
+  setTimeout(() => div.remove(), 3000);
+}
+
+// ─── LOOP ─────────────────────────────────────────────────────────────────────
+function loop(ts) {
+  if (!lastTime) lastTime = ts;
+  lastTime = ts;
+  ctx.clearRect(0, 0, W, H);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.addEventListener('resize', () => {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+});
+</script>
+</body>
+</html>
